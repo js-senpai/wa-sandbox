@@ -1,0 +1,5 @@
+{
+  "name": "wapp-sandbox",
+  "pages_build_output_dir": "./site/dist",
+  "compatibility_date": "2026-12-19"
+}

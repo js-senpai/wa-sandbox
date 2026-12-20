@@ -1,0 +1,4 @@
+[
+  {"send": "hello"},
+  {"expect": "Echo: hello", "timeout": 3000}
+]

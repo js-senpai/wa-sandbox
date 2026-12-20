@@ -1,0 +1,99 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - run: npm run build:site
+
+  packaging:
+    name: npm and Python packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build and install packages
+        run: |
+          npm run build:site
+          npm pack --pack-destination "$RUNNER_TEMP"
+          npm install --prefix "$RUNNER_TEMP/npm-smoke" "$RUNNER_TEMP/wapp-sandbox-0.1.0.tgz"
+          python -m pip install build
+          python -m build --wheel --outdir "$RUNNER_TEMP/wheels" python
+          python -m pip install "$RUNNER_TEMP"/wheels/*.whl
+      - name: Verify installed SDK and CLI
+        run: |
+          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/wapp-sandbox" serve --port 8787 > "$RUNNER_TEMP/sandbox.log" 2>&1 &
+          sandbox_pid=$!
+          trap 'kill "$sandbox_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8787/health; then break; fi
+            sleep 1
+          done
+          python - <<'PY'
+          from wapp_sandbox import Sandbox
+          sandbox = Sandbox()
+          sandbox.send_message("Package smoke test")
+          assert sandbox.messages()[0]["text"]["body"] == "Package smoke test"
+          sandbox.reset()
+          assert sandbox.messages() == []
+          PY
+          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/wapp-sandbox" reset
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t wapp-sandbox:ci .
+      - name: Verify container
+        run: |
+          container=$(docker run --rm -d -p 127.0.0.1:8787:8787 wapp-sandbox:ci)
+          trap 'docker logs "$container"; docker stop "$container"' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8787/health; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8787/health
+          curl --fail --silent -H 'Authorization: Bearer sandbox-token' http://127.0.0.1:8787/sandbox/messages
+
+  site:
+    name: Cloudflare Pages build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run build:site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cloudflare-pages-preview
+          path: site/dist
+          if-no-files-found: error

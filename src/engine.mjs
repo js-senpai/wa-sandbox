@@ -1,0 +1,88 @@
+import { EventEmitter } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+
+export const PHONE_ID = '10001';
+export const ACCOUNT_ID = '20001';
+export const USER = '15550100100';
+export const TYPES = ['text','image','video','audio','document','sticker','location','contacts','interactive','template','reaction','button'];
+
+export class ApiError extends Error {
+  constructor(message, status = 400, code = 100) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export class Engine extends EventEmitter {
+  constructor({ database = ':memory:', now = Date.now() } = {}) {
+    super();
+    this.db = new DatabaseSync(database);
+    this.db.exec('CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    this.state = JSON.parse(this.db.prepare('SELECT value FROM state WHERE key=?').get('session')?.value ?? 'null') ?? {
+      now, messages: [], events: [], templates: [], media: {}, failure: null, sequence: 0,
+    };
+  }
+  save() {
+    this.db.prepare('INSERT OR REPLACE INTO state VALUES (?, ?)').run('session', JSON.stringify(this.state));
+  }
+  advance(ms) {
+    if (!Number.isSafeInteger(ms) || ms < 0) throw new ApiError('Invalid time interval');
+    this.state.now += ms;
+    this.save();
+    return this.state.now;
+  }
+  emitEvent(kind, value) {
+    const event = { sequence: ++this.state.sequence, time: this.state.now, kind, value: structuredClone(value) };
+    this.state.events.push(event);
+    this.save();
+    this.emit('event', event);
+    return event;
+  }
+  message(direction, payload) {
+    if (!payload || typeof payload !== 'object') throw new ApiError('Message body required');
+    const { type = 'text' } = payload;
+    if (!TYPES.includes(type)) throw new ApiError('Unsupported message type');
+    if (type === 'text' && (typeof payload.text?.body !== 'string' || !payload.text.body.trim())) throw new ApiError('Text body required');
+    if (type !== 'text' && payload[type] == null) throw new ApiError('Missing message content');
+    const peer = String(direction === 'inbound' ? payload.from ?? USER : payload.to ?? '');
+    if (!peer || !/^[0-9]{5,20}$/.test(peer)) throw new ApiError('Synthetic recipient required');
+    if (direction === 'outbound' && this.state.failure) {
+      const failure = this.state.failure;
+      this.state.failure = null;
+      this.emitEvent('failure', failure);
+      throw new ApiError(failure.message ?? 'Simulated failure', failure.status ?? 429, failure.code ?? 130429);
+    }
+    const message = { ...payload, id: 'wamid.sandbox.' + randomUUID(), type, direction, peer, timestamp: String(Math.floor(this.state.now / 1000)), status: direction === 'outbound' ? 'sent' : 'received' };
+    this.state.messages.push(message);
+    this.emitEvent('message', message);
+    if (direction === 'outbound') this.emitEvent('status', { id: message.id, recipient_id: peer, status: 'sent', timestamp: message.timestamp });
+    return message;
+  }
+  status(id, status) {
+    const message = this.state.messages.find(item => item.id === id && item.direction === 'outbound');
+    if (!message) throw new ApiError('Message not found', 404);
+    const progression = ['sent','delivered','read'];
+    if (![...progression,'failed'].includes(status) || message.status === 'failed' || message.status === 'read' || (status !== 'failed' && progression.indexOf(status) <= progression.indexOf(message.status))) throw new ApiError('Invalid status transition');
+    message.status = status;
+    return this.emitEvent('status', { id, recipient_id: message.peer, status, timestamp: String(Math.floor(this.state.now / 1000)), ...(status === 'failed' ? { errors: [{code: 131000, title: 'Simulated failure'}] } : {}) });
+  }
+  reset() {
+    this.state = { now: this.state.now, messages: [], events: [], templates: [], media: {}, sequence: 0, failure: null };
+    this.save();
+  }
+  close() { this.db.close(); }
+}
+export function webhook(event) {
+  const value = { messaging_product: 'whatsapp', metadata: { display_phone_number: '15550100001', phone_number_id: PHONE_ID } };
+  if (event.kind === 'message' && event.value.direction === 'inbound') {
+    const { direction, peer, status, to, ...message } = event.value;
+    value.contacts = [{ wa_id: peer, profile: { name: 'Sandbox contact' } }];
+    value.messages = [{ ...message, from: peer }];
+  } else if (event.kind === 'status') {
+    if (event.value.status === 'read' && !event.value.recipient_id) return null;
+    value.statuses = [event.value];
+  } else return null;
+  return { object: 'whatsapp_business_account', entry: [{ id: ACCOUNT_ID, changes: [{ field: 'messages', value }] }] };
+}
