@@ -1,4 +1,4 @@
-"""Synchronous client for the local Wapp Sandbox HTTP control API."""
+"""Synchronous client for the local WA Sandbox HTTP control API."""
 import json
 import time
 from urllib.request import Request, urlopen

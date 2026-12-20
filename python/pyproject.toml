@@ -3,11 +3,18 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wapp-sandbox"
+name = "wa-sandbox"
 version = "0.1.0"
 description = "Python client for an independent messaging bot test environment"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
+
+[project.urls]
+Homepage = "https://wa-sandbox.pages.dev/"
+Repository = "https://github.com/js-senpai/wa-sandbox"
+
+[tool.setuptools]
+license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 where = ["."]

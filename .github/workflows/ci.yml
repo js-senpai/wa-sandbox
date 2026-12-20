@@ -43,13 +43,13 @@ jobs:
         run: |
           npm run build:site
           npm pack --pack-destination "$RUNNER_TEMP"
-          npm install --prefix "$RUNNER_TEMP/npm-smoke" "$RUNNER_TEMP/wapp-sandbox-0.1.0.tgz"
+          npm install --prefix "$RUNNER_TEMP/npm-smoke" "$RUNNER_TEMP"/wa-sandbox-*.tgz
           python -m pip install build
           python -m build --wheel --outdir "$RUNNER_TEMP/wheels" python
           python -m pip install "$RUNNER_TEMP"/wheels/*.whl
       - name: Verify installed SDK and CLI
         run: |
-          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/wapp-sandbox" serve --port 8787 > "$RUNNER_TEMP/sandbox.log" 2>&1 &
+          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/wa-sandbox" serve --port 8787 > "$RUNNER_TEMP/sandbox.log" 2>&1 &
           sandbox_pid=$!
           trap 'kill "$sandbox_pid" 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
@@ -57,24 +57,24 @@ jobs:
             sleep 1
           done
           python - <<'PY'
-          from wapp_sandbox import Sandbox
+          from wa_sandbox import Sandbox
           sandbox = Sandbox()
           sandbox.send_message("Package smoke test")
           assert sandbox.messages()[0]["text"]["body"] == "Package smoke test"
           sandbox.reset()
           assert sandbox.messages() == []
           PY
-          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/wapp-sandbox" reset
+          "$RUNNER_TEMP/npm-smoke/node_modules/.bin/wa-sandbox" reset
 
   docker:
     name: Docker image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t wapp-sandbox:ci .
+      - run: docker build -t wa-sandbox:ci .
       - name: Verify container
         run: |
-          container=$(docker run --rm -d -p 127.0.0.1:8787:8787 wapp-sandbox:ci)
+          container=$(docker run --rm -d -p 127.0.0.1:8787:8787 wa-sandbox:ci)
           trap 'docker logs "$container"; docker stop "$container"' EXIT
           for attempt in {1..30}; do
             if curl --fail --silent http://127.0.0.1:8787/health; then break; fi
