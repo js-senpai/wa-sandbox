@@ -1,6 +1,6 @@
 # WA Sandbox
 
-[![Validate](https://github.com/js-senpai/Wapp-Sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/js-senpai/Wapp-Sandbox/actions/workflows/ci.yml)
+[![Validate](https://github.com/js-senpai/wa-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/js-senpai/wa-sandbox/actions/workflows/ci.yml)
 
 [Website](https://wa-sandbox.pages.dev/) · [Documentation](https://wa-sandbox.pages.dev/docs.html)
 

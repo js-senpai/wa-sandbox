@@ -35,11 +35,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/js-senpai/Wapp-Sandbox.git"
+    "url": "git+https://github.com/js-senpai/wa-sandbox.git"
   },
   "homepage": "https://wa-sandbox.pages.dev/",
   "bugs": {
-    "url": "https://github.com/js-senpai/Wapp-Sandbox/issues"
+    "url": "https://github.com/js-senpai/wa-sandbox/issues"
   },
   "keywords": [
     "sandbox",

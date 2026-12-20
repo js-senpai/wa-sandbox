@@ -11,7 +11,7 @@ license = {text = "Apache-2.0"}
 
 [project.urls]
 Homepage = "https://wa-sandbox.pages.dev/"
-Repository = "https://github.com/js-senpai/Wapp-Sandbox"
+Repository = "https://github.com/js-senpai/wa-sandbox"
 
 [tool.setuptools]
 license-files = ["LICENSE"]
