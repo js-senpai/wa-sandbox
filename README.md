@@ -1,6 +1,8 @@
-# Wapp Sandbox
+# WA Sandbox
 
 [![Validate](https://github.com/js-senpai/Wapp-Sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/js-senpai/Wapp-Sandbox/actions/workflows/ci.yml)
+
+[Website](https://wa-sandbox.pages.dev/) · [Documentation](https://wa-sandbox.pages.dev/docs.html)
 
 Independent, local-first messaging bot test environment. Original source code is licensed under Apache-2.0. The project is unaffiliated with Meta and WhatsApp.
 
@@ -30,22 +32,22 @@ There is also a browser-only sample bot demo in the static site. Run `npm run bu
 
 ```sh
 npm pack
-npm install ./wapp-sandbox-0.1.0.tgz
+npm install ./wa-sandbox-0.1.0.tgz
 python -m pip install ./python
-docker build -t wapp-sandbox .
-docker run --rm -p 127.0.0.1:8787:8787 wapp-sandbox
+docker build -t wa-sandbox .
+docker run --rm -p 127.0.0.1:8787:8787 wa-sandbox
 ```
 
 The Python SDK connects to the running Node engine. The Docker image uses persistent storage at /data/state.sqlite; mount a volume to retain data across containers. Webhooks target loopback only, so run the test bot inside the same container/network namespace for Docker webhook tests.
 
 ```python
-from wapp_sandbox import Sandbox
+from wa_sandbox import Sandbox
 sandbox = Sandbox()
 sandbox.send_message("hello")
 sandbox.expect_reply("Hello!")
 ```
 
-CLI: `wapp-sandbox serve --port 8787 --db state.sqlite`, `wapp-sandbox run scenario.json --url http://127.0.0.1:8787`, `wapp-sandbox reset`.
+CLI: `wa-sandbox serve --port 8787 --db state.sqlite`, `wa-sandbox run scenario.json --url http://127.0.0.1:8787`, `wa-sandbox reset`.
 
 See [compatibility](docs/COMPATIBILITY.md), [architecture](docs/ARCHITECTURE.md) and [release review](docs/RELEASE.md). Public distribution and branding remain subject to the legal review agreed in the plan.
 

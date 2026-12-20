@@ -25,10 +25,10 @@ Control API uses the same bearer token:
 
 ## Baileys adapter
 
-Import from `wapp-sandbox/baileys` in the bot test harness. Pass a shared Engine instance to `makeWASocket({engine})` and inject messages through that instance. Supported: sendMessage, readMessages, sendPresenceUpdate, groupMetadata (synthetic static group metadata), downloadMediaMessage (base64 fixture), end. Events: messages.upsert, messages.update, connection.update, presence.update. The supported message data shapes are deliberately limited. There is no auth state, wire-level connection or encryption.
+Import from `wa-sandbox/baileys` in the bot test harness. Pass a shared Engine instance to `makeWASocket({engine})` and inject messages through that instance. Supported: sendMessage, readMessages, sendPresenceUpdate, groupMetadata (synthetic static group metadata), downloadMediaMessage (base64 fixture), end. Events: messages.upsert, messages.update, connection.update, presence.update. The supported message data shapes are deliberately limited. There is no auth state, wire-level connection or encryption.
 
 ## whatsapp-web.js adapter
 
-Import Client and MessageMedia from `wapp-sandbox/webjs`. Instantiate Client({engine}), call initialize, and inject in the shared engine. Supported: sendMessage, getChats, getContacts, getChatById, destroy, message.reply, fixture downloadMedia. Events: ready, message, message_create, message_ack, disconnected. No Puppeteer or real WhatsApp Web client is required.
+Import Client and MessageMedia from `wa-sandbox/webjs`. Instantiate Client({engine}), call initialize, and inject in the shared engine. Supported: sendMessage, getChats, getContacts, getChatById, destroy, message.reply, fixture downloadMedia. Events: ready, message, message_create, message_ack, disconnected. No Puppeteer or real WhatsApp Web client is required.
 
 Both adapters are local test substitutes requiring dependency injection/import substitution. They do not yet provide verified compatibility with pinned third-party releases or remote-engine adapter sessions.

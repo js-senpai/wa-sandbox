@@ -10,7 +10,7 @@ The proposed independent sandbox uses synthetic accounts and original branding. 
 - [IP policy](https://www.whatsapp.com/legal/ip-policy)
 - [Business platform documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview)
 
-The working name Wapp Sandbox is provisional. The project implements public-facing test contracts independently and avoids WhatsApp Web protocol access, real tokens, QR pairing, and real messaging. No assertion of official authorization is made.
+The working name WA Sandbox is provisional. The project implements public-facing test contracts independently and avoids WhatsApp Web protocol access, real tokens, QR pairing, and real messaging. No assertion of official authorization is made.
 
 ## Checklist
 

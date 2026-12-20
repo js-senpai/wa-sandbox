@@ -13,6 +13,6 @@ try {
     await sandbox.run(JSON.parse(await readFile(args[0],'utf8')));console.log('Scenario passed');
   } else if(command==='reset'){
     await new Sandbox(option('url','http://127.0.0.1:8787'),process.env.SANDBOX_TOKEN).reset();
-  } else if(command==='--help'||command==='help') console.log('wapp-sandbox serve [--port 8787] [--db state.sqlite]\nwapp-sandbox run scenario.json [--url URL]\nwapp-sandbox reset');
+  } else if(command==='--help'||command==='help') console.log('wa-sandbox serve [--port 8787] [--db state.sqlite]\nwa-sandbox run scenario.json [--url URL]\nwa-sandbox reset');
   else throw new Error('Unknown command: '+command);
 } catch(error){console.error(error.message);process.exitCode=1;}

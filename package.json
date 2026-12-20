@@ -1,12 +1,53 @@
 {
-  "name": "wapp-sandbox",
+  "name": "wa-sandbox",
   "version": "0.1.0",
-  "description": "Independent local test environment for messaging bots",
+  "description": "Independent local testing environment for messaging bots, with limited WhatsApp Cloud API and client adapter fixtures",
   "type": "module",
   "license": "Apache-2.0",
-  "engines": {"node": ">=22.13"},
-  "exports": {".": "./src/index.mjs", "./baileys": "./src/baileys.mjs", "./webjs": "./src/webjs.mjs"},
-  "bin": {"wapp-sandbox": "./src/cli.mjs"},
-  "files": ["src", "site", "README.md", "LICENSE", "docs"],
-  "scripts": {"test": "node --test tests/*.test.mjs", "start": "node src/cli.mjs serve", "build:site": "node site/build.mjs"}
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./baileys": "./src/baileys.mjs",
+    "./webjs": "./src/webjs.mjs"
+  },
+  "bin": {
+    "wa-sandbox": "./src/cli.mjs"
+  },
+  "files": [
+    "src",
+    "site/index.html",
+    "site/docs.html",
+    "site/styles.css",
+    "site/app.mjs",
+    "site/build.mjs",
+    "README.md",
+    "LICENSE",
+    "docs/ARCHITECTURE.md",
+    "docs/COMPATIBILITY.md",
+    "docs/RELEASE.md"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node src/cli.mjs serve",
+    "build:site": "node site/build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/js-senpai/Wapp-Sandbox.git"
+  },
+  "homepage": "https://wa-sandbox.pages.dev/",
+  "bugs": {
+    "url": "https://github.com/js-senpai/Wapp-Sandbox/issues"
+  },
+  "keywords": [
+    "sandbox",
+    "messaging",
+    "bot-testing",
+    "webhook",
+    "mock-api",
+    "whatsapp",
+    "baileys"
+  ]
 }

@@ -72,7 +72,7 @@ test('SQLite persistence, deterministic timestamps and immutable event values',a
   const {mkdtemp,rm}=await import('node:fs/promises');
   const {tmpdir}=await import('node:os');
   const {join}=await import('node:path');
-  const directory=await mkdtemp(join(tmpdir(),'wapp-sandbox-'));
+  const directory=await mkdtemp(join(tmpdir(),'wa-sandbox-'));
   t.after(()=>rm(directory,{recursive:true,force:true}));
   const database=join(directory,'sandbox.sqlite');
   const first=new Engine({database,now:1000});
