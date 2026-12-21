@@ -1,13 +1,16 @@
 name: Publish packages
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       registry:
         description: Registry to publish to
         type: choice
         options: [pypi, npm, both]
-        default: pypi
+        default: both
         required: true
 
 permissions:
@@ -25,11 +28,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Verify release versions
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        run: |
+          python - <<'PYVERSION'
+          import json, os, pathlib, tomllib
+          npm = json.loads(pathlib.Path("package.json").read_text())["version"]
+          pypi = tomllib.loads(pathlib.Path("python/pyproject.toml").read_text())["project"]["version"]
+          assert npm == pypi, f"Package versions differ: {npm} vs {pypi}"
+          ref = os.environ["RELEASE_REF"]
+          if ref.startswith("refs/tags/"):
+              assert ref == f"refs/tags/v{npm}", f"Tag {ref} does not match version {npm}"
+          PYVERSION
       - run: npm test
       - run: npm run build:site
 
   build-python:
-    if: inputs.registry == 'pypi' || inputs.registry == 'both'
+    if: github.event_name == 'push' || inputs.registry == 'pypi' || inputs.registry == 'both'
     needs: validate
     runs-on: ubuntu-latest
     steps:
@@ -47,7 +63,7 @@ jobs:
           if-no-files-found: error
 
   publish-python:
-    if: inputs.registry == 'pypi' || inputs.registry == 'both'
+    if: github.event_name == 'push' || inputs.registry == 'pypi' || inputs.registry == 'both'
     needs: build-python
     runs-on: ubuntu-latest
     environment: pypi
@@ -61,7 +77,7 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@release/v1
 
   publish-npm:
-    if: inputs.registry == 'npm' || inputs.registry == 'both'
+    if: github.event_name == 'push' || inputs.registry == 'npm' || inputs.registry == 'both'
     needs: validate
     runs-on: ubuntu-latest
     environment: npm
@@ -75,4 +91,7 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
       - run: npm run build:site
-      - run: npm publish --access public
+      - name: Publish to npm (bootstrap token or trusted publishing)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public
