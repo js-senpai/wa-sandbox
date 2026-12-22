@@ -1,6 +1,6 @@
 # Architecture
 
-The Node engine is shared by the HTTP API and dependency-injected test adapters. SQLite persists a single logical test session across process restarts. Each event has a monotonic sequence number, a test-clock timestamp and a structured payload. The server queues signed outbound callbacks. SDKs and CLI use the HTTP control API. The static browser playground is completely self-contained; when served by the local engine it can inject inbound messages and read state.
+The Node engine is shared by the HTTP API and dependency-injected test adapters. SQLite persists a single logical test session across process restarts. Each event has a sequence number that increases within the current session, a test-clock timestamp and a structured payload. The server queues signed outbound callbacks. SDKs and CLI use the HTTP control API. The static browser playground is completely self-contained; when served by the local engine it can inject inbound messages and read state.
 
 ## Test scenario
 

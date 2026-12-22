@@ -20,7 +20,7 @@ export function makeWASocket({ engine = new Engine() } = {}) {
       const payload=type==='text'?{text:{body:content.text}}:{[type]:content[type]};
       return encode(engine.message('outbound',{to:remoteJid.split('@')[0],type,...payload}));
     },
-    async readMessages(keys) { for(const key of keys){const m=engine.state.messages.find(x=>x.id===key.id && x.direction==='inbound');if(m)m.status='read';}engine.save(); },
+    async readMessages(keys) { const updates=[];for(const key of keys){const m=engine.state.messages.find(x=>x.id===key.id && x.direction==='inbound');if(m && m.status!=='read'){m.status='read';updates.push({key:{id:m.id,remoteJid:jid(m.peer),fromMe:false},update:{status:4}});}}engine.save();for(const update of updates) ev.emit('messages.update',[update]); },
     async sendPresenceUpdate(type,remoteJid){ev.emit('presence.update',{id:remoteJid,presences:{[remoteJid]:{lastKnownPresence:type}}});},
     async groupMetadata(id){return {id,subject:'Sandbox group',participants:[]};},
     async downloadMediaMessage(message){const value=Object.values(message.message??{})[0];return Buffer.from(value?.data??'','base64');},

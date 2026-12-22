@@ -22,24 +22,28 @@ export class Sandbox {
   inject(payload) { return this.request('/sandbox/inbound',payload); }
   messages() { return this.request('/sandbox/messages'); }
   events() { return this.request('/sandbox/events'); }
-  setStatus(id,status) { return this.request('/sandbox/status',{id,status}); }
+  deliveries() { return this.request('/sandbox/deliveries'); }
+  setStatus(id,status,errors) { return this.request('/sandbox/status',{id,status,...(errors === undefined ? {} : {errors})}); }
   advance(ms) { return this.request('/sandbox/advance',{ms}); }
   failNext(options={}) { return this.request('/sandbox/failure',options); }
+  cancelFailure() { return this.request('/sandbox/failure',{cancel:true}); }
   webhook(url, verifyToken) { return this.request('/sandbox/webhook',{url,verifyToken}); }
   reset() { return this.request('/sandbox/reset',{}); }
-  async expectReply(text) {
-    const matches=(await this.messages()).filter(m=>m.direction==='outbound' && m.text?.body===text);
-    if (!matches.length) throw new Error('Expected reply: '+text);
+  async expectReply(text, {since = []} = {}) {
+    const previous = new Set(since);
+    const matches=(await this.messages()).filter(m=>!previous.has(m.id) && m.direction==='outbound' && m.text?.body===text);
+    if (!matches.length) throw Object.assign(new Error('Expected reply: '+text), {code:'SANDBOX_REPLY_NOT_FOUND'});
     return matches.at(-1);
   }
   async run(steps) {
+    let since = [];
     for (const step of steps) {
-      if (step.send !== undefined) await this.sendMessage(step.send,step.from);
+      if (step.send !== undefined) { since = (await this.messages()).map(m=>m.id); await this.sendMessage(step.send,step.from); }
       else if (step.expect !== undefined) {
         const deadline=Date.now()+(step.timeout??3000);
         while (true) {
-          try { await this.expectReply(step.expect);break; }
-          catch (error) { if (Date.now()>=deadline) throw error;await new Promise(r=>setTimeout(r,30)); }
+          try { await this.expectReply(step.expect, {since});break; }
+          catch (error) { if (error.code !== 'SANDBOX_REPLY_NOT_FOUND' || Date.now()>=deadline) throw error;await new Promise(r=>setTimeout(r,30)); }
         }
       } else if (step.advance !== undefined) await this.advance(step.advance);
       else if (step.fail) await this.failNext(step.fail);

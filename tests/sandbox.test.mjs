@@ -94,3 +94,27 @@ test('SQLite persistence, deterministic timestamps and immutable event values',a
   assert.equal(second.state.events[0].value.status,'sent');
   second.close();
 });
+
+test('failed status accepts custom errors without changing the default or allowing invalid input', () => {
+  const engine = new Engine({now:1000});
+  try {
+    const message = engine.message('outbound',{to:USER,text:{body:'status'}});
+    assert.throws(() => engine.status(message.id,'failed',[]), /Errors must/);
+    assert.equal(engine.state.messages[0].status, 'sent');
+    const errors = [{code:131047,title:'Custom failure'}];
+    const event = engine.status(message.id,'failed',errors);
+    errors[0].code = 1;
+    assert.equal(event.value.errors[0].code,131047);
+    assert.equal(engine.state.events.at(-1).value.errors[0].code,131047);
+    const other = engine.message('outbound',{to:USER,text:{body:'default'}});
+    assert.equal(engine.status(other.id,'failed').value.errors[0].code,131000);
+  } finally { engine.close(); }
+});
+
+test('missing non-text type has a clear error and text still defaults', () => {
+  const engine = new Engine();
+  try {
+    assert.throws(() => engine.message('inbound',{image:{id:'fixture'}}), /type required/);
+    assert.equal(engine.message('inbound',{text:{body:'hello'}}).type,'text');
+  } finally { engine.close(); }
+});

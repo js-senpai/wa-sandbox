@@ -1,7 +1,9 @@
 """Synchronous client for the local WA Sandbox HTTP control API."""
 import json
+from io import BytesIO
 import time
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 
 class Sandbox:
@@ -14,8 +16,20 @@ class Sandbox:
                           data=None if data is None else json.dumps(data).encode(),
                           headers={"Authorization": f"Bearer {self.token}",
                                    "Content-Type": "application/json"})
-        with urlopen(request, timeout=10) as response:
-            return json.load(response)
+        try:
+            with urlopen(request, timeout=10) as response:
+                return json.load(response)
+        except HTTPError as error:
+            body = error.fp.read() if error.fp is not None else b""
+            error.fp = BytesIO(body)
+            error.file = error.fp
+            try:
+                detail = json.loads(body).get("error", {}).get("message")
+            except (ValueError, AttributeError):
+                detail = None
+            if detail:
+                error.msg = f"{error.reason}: {detail}"
+            raise
 
     def send_message(self, text, sender=None):
         payload = {"type": "text", "text": {"body": text}}
@@ -32,8 +46,14 @@ class Sandbox:
     def events(self):
         return self.request("/sandbox/events")
 
-    def set_status(self, message_id, status):
-        return self.request("/sandbox/status", {"id": message_id, "status": status})
+    def deliveries(self):
+        return self.request("/sandbox/deliveries")
+
+    def set_status(self, message_id, status, errors=None):
+        data = {"id": message_id, "status": status}
+        if errors is not None:
+            data["errors"] = errors
+        return self.request("/sandbox/status", data)
 
     def advance(self, ms):
         return self.request("/sandbox/advance", {"ms": ms})
@@ -41,32 +61,37 @@ class Sandbox:
     def fail_next(self, **options):
         return self.request("/sandbox/failure", options)
 
+    def cancel_failure(self):
+        return self.request("/sandbox/failure", {"cancel": True})
+
     def webhook(self, url, verify_token=None):
         return self.request("/sandbox/webhook", {"url": url, "verifyToken": verify_token})
 
     def reset(self):
         return self.request("/sandbox/reset", {})
 
-    def expect_reply(self, text, timeout=3):
+    def expect_reply(self, text, timeout=3, since=()):
         deadline = time.monotonic() + timeout
         while True:
             for message in reversed(self.messages()):
                 content = message.get("text")
-                if message["direction"] == "outbound" and isinstance(content, dict) and content.get("body") == text:
+                if message.get("id") not in since and message["direction"] == "outbound" and isinstance(content, dict) and content.get("body") == text:
                     return message
             if time.monotonic() >= deadline:
                 raise AssertionError(f"Expected reply: {text}")
             time.sleep(0.03)
 
     def run(self, steps):
+        since = set()
         for step in steps:
             if "send" in step:
+                since = {m.get("id") for m in self.messages()}
                 self.send_message(step["send"], step.get("from"))
             elif "expect" in step:
-                self.expect_reply(step["expect"], step.get("timeout", 3000) / 1000)
+                self.expect_reply(step["expect"], step.get("timeout", 3000) / 1000, since)
             elif "advance" in step:
                 self.advance(step["advance"])
             elif "fail" in step:
-                self.fail_next(**step["fail"])
+                self.fail_next(**(step["fail"] if isinstance(step["fail"], dict) else {}))
             else:
                 raise ValueError("Unsupported scenario step")

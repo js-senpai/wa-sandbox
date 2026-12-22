@@ -28,23 +28,26 @@ async function body(request) {
   catch { throw new ApiError('Invalid JSON'); }
 }
 function localURL(value) {
-  const url = new URL(value);
+  let url;
+  try { url = new URL(value); } catch { throw new ApiError('Webhook must target loopback'); }
   if (!['http:', 'https:'].includes(url.protocol) || !['127.0.0.1','localhost','[::1]'].includes(url.hostname) || url.username || url.password) throw new ApiError('Webhook must target loopback');
   return url;
 }
 export async function startServer({ port = 0, host = '127.0.0.1', database, token = 'sandbox-token', secret = 'sandbox-secret', webhookUrl, now } = {}) {
   const engine = new Engine({ database, now });
-  let target = webhookUrl ? localURL(webhookUrl) : null;
+  const storedTarget = engine.db.prepare('SELECT value FROM state WHERE key=?').get('webhook')?.value;
+  let target = webhookUrl ? localURL(webhookUrl) : storedTarget ? localURL(storedTarget) : null;
   let delivery = Promise.resolve();
   const deliveries = [];
   const send = async event => {
     const payload = webhook(event);
     if (!payload || !target) return;
+    const destination = target;
     const raw = JSON.stringify(payload);
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const response = await fetch(target, { method:'POST', body:raw, redirect:'error', signal:AbortSignal.timeout(2500), headers: {
-          'content-type':'application/json','x-hub-signature-256':'sha256=' + createHmac('sha256', secret).update(raw).digest('hex')
+        const response = await fetch(destination, { method:'POST', body:raw, redirect:'error', signal:AbortSignal.timeout(2500), headers: {
+          'content-type':'application/json','x-sandbox-sequence':String(event.sequence),'x-sandbox-attempt':String(attempt),'x-hub-signature-256':'sha256=' + createHmac('sha256', secret).update(raw).digest('hex')
         }});
         deliveries.push({ sequence:event.sequence, attempt, status:response.status });
         if (response.ok) return;
@@ -73,12 +76,12 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
         if (path === '/sandbox/events' && method === 'GET') return json(res,200,engine.state.events);
         if (path === '/sandbox/deliveries' && method === 'GET') { await delivery; return json(res,200,deliveries); }
         if (path === '/sandbox/inbound' && method === 'POST') return json(res,200,engine.message('inbound',data));
-        if (path === '/sandbox/status' && method === 'POST') return json(res,200,engine.status(data.id,data.status));
+        if (path === '/sandbox/status' && method === 'POST') return json(res,200,engine.status(data.id,data.status,data.errors));
         if (path === '/sandbox/advance' && method === 'POST') return json(res,200,{now:engine.advance(data.ms)});
-        if (path === '/sandbox/failure' && method === 'POST') { engine.state.failure = data; engine.save(); return json(res,200,{ok:true}); }
+        if (path === '/sandbox/failure' && method === 'POST') { engine.state.failure = data === null || data?.cancel === true ? null : data; engine.save(); return json(res,200,{ok:true}); }
         if (path === '/sandbox/reset' && method === 'POST') { await delivery; engine.reset(); deliveries.length=0; return json(res,200,{ok:true}); }
         if (path === '/sandbox/webhook' && method === 'POST') {
-          const next = localURL(data.url);
+          const next = localURL(data?.url);
           if (data.verifyToken) {
             next.searchParams.set('hub.mode','subscribe');
             next.searchParams.set('hub.verify_token',data.verifyToken);
@@ -88,6 +91,7 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
             if (!response.ok || await response.text() !== challenge) throw new ApiError('Webhook verification failed');
           }
           target = localURL(data.url);
+          engine.db.prepare('INSERT OR REPLACE INTO state VALUES (?, ?)').run('webhook', target.href);
           return json(res,200,{ok:true});
         }
       }
@@ -96,6 +100,7 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
       const [id, resource] = match[1].split('/');
       if (id === PHONE_ID && resource === 'messages' && method === 'POST') {
         if (data.status === 'read') {
+          if (data.typing_indicator !== undefined) throw new ApiError('Typing indicator is not supported');
           const inbound = engine.state.messages.find(m=>m.id===data.message_id && m.direction==='inbound');
           if (!inbound) throw new ApiError('Unknown inbound message');
           inbound.status='read';engine.save();
@@ -105,7 +110,9 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
         return json(res,200,{messaging_product:'whatsapp',contacts:[{input:message.peer,wa_id:message.peer}],messages:[{id:message.id}]});
       }
       if (id === PHONE_ID && resource === 'media' && method === 'POST') {
-        if (!data.data) throw new ApiError('Media data required');
+        if (typeof data?.data !== 'string' || !data.data) throw new ApiError('Media data required');
+        if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$/.test(data.data) || Buffer.from(data.data, 'base64').toString('base64').replace(/=+$/, '') !== data.data.replace(/=+$/, '')) throw new ApiError('Invalid base64 media data');
+        data.type ||= 'application/octet-stream';
         const mediaId = randomUUID();
         engine.state.media[mediaId]=data;engine.save();
         return json(res,200,{id:mediaId});
@@ -124,7 +131,7 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
           if (!data.name || !data.language) throw new ApiError('Template name and language required');
           const template={...data,id:randomUUID(),status:'APPROVED'};engine.state.templates.push(template);engine.save();return json(res,200,{id:template.id,status:template.status});
         }
-        if (method === 'DELETE') { engine.state.templates=engine.state.templates.filter(t=>t.name!==url.searchParams.get('name'));engine.save();return json(res,200,{success:true}); }
+        if (method === 'DELETE') { if (!url.searchParams.get('name')) throw new ApiError('Template name required'); engine.state.templates=engine.state.templates.filter(t=>t.name!==url.searchParams.get('name'));engine.save();return json(res,200,{success:true}); }
       }
       const template = engine.state.templates.find(t=>t.id===id);
       if (!resource && template && method==='POST') { Object.assign(template,data,{id});engine.save();return json(res,200,{success:true}); }
