@@ -51,7 +51,8 @@ class Sandbox:
         deadline = time.monotonic() + timeout
         while True:
             for message in reversed(self.messages()):
-                if message["direction"] == "outbound" and message.get("text", {}).get("body") == text:
+                content = message.get("text")
+                if message["direction"] == "outbound" and isinstance(content, dict) and content.get("body") == text:
                     return message
             if time.monotonic() >= deadline:
                 raise AssertionError(f"Expected reply: {text}")

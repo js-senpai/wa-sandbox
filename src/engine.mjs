@@ -37,8 +37,8 @@ export class Engine extends EventEmitter {
     const event = { sequence: ++this.state.sequence, time: this.state.now, kind, value: structuredClone(value) };
     this.state.events.push(event);
     this.save();
-    this.emit('event', event);
-    return event;
+    this.emit('event', structuredClone(event));
+    return structuredClone(event);
   }
   message(direction, payload) {
     if (!payload || typeof payload !== 'object') throw new ApiError('Message body required');

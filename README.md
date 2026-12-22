@@ -2,55 +2,99 @@
 
 [![Validate](https://github.com/js-senpai/wa-sandbox/actions/workflows/ci.yml/badge.svg)](https://github.com/js-senpai/wa-sandbox/actions/workflows/ci.yml)
 
-[Website](https://wa-sandbox.pages.dev/) · [Documentation](https://wa-sandbox.pages.dev/docs.html)
+[Website](https://wa-sandbox.pages.dev/) · [Documentation](https://wa-sandbox.pages.dev/docs.html) · [Compatibility](docs/COMPATIBILITY.md)
 
-Independent, local-first messaging bot test environment. Original source code is licensed under Apache-2.0. The project is unaffiliated with Meta and WhatsApp.
+WA Sandbox is an independent local test environment for messaging bots. It provides a limited Cloud-style HTTP API, synthetic webhooks, an event log and in-process Baileys and whatsapp-web.js test adapters. It is not affiliated with Meta or WhatsApp. Use fictional data and test credentials only.
 
-## Development quickstart
+## Requirements and installation
 
-Requires Node.js 22.13+ with SQLite.
+The engine and JavaScript SDK require Node.js **22.13 or newer**. The Python client requires **Python 3.10 or newer** and a running Node engine. Node's SQLite module may emit an experimental warning.
 
-```sh
-npm test
-npm start
-```
-
-Open http://127.0.0.1:8787. Configure your bot to use the local API base URL, e.g. http://127.0.0.1:8787/v23.0, test number ID 10001 and bearer token `sandbox-token`. Set the bot webhook URL through the SDK. A sample business account ID is 20001.
-
-```js
-import { Sandbox } from './src/index.mjs';
-const sandbox = await Sandbox.start();
-await sandbox.webhook('http://127.0.0.1:3000/webhook', 'verify-token');
-await sandbox.sendMessage('hello');
-await sandbox.run([{ expect: 'Hello!' }]);
-await sandbox.stop();
-```
-
-There is also a browser-only sample bot demo in the static site. Run `npm run build:site` and serve `site/dist`.
-
-## Distribution (local builds)
+From a source checkout, build and install local packages:
 
 ```sh
 npm pack
-npm install ./wa-sandbox-0.1.0.tgz
+npm install ./wa-sandbox-0.1.1.tgz
 python -m pip install ./python
-docker build -t wa-sandbox .
-docker run --rm -p 127.0.0.1:8787:8787 wa-sandbox
 ```
 
-The Python SDK connects to the running Node engine. The Docker image uses persistent storage at /data/state.sqlite; mount a volume to retain data across containers. Webhooks target loopback only, so run the test bot inside the same container/network namespace for Docker webhook tests.
+These commands describe local development artifacts; registry availability and publication have not been established here. The Python client does not start the engine.
+
+## Start the local engine
+
+```sh
+npm start
+# Or after installing the npm package:
+wa-sandbox serve --port 8787 --db state.sqlite
+```
+
+Open `http://127.0.0.1:8787` for the local playground. The default API base is `http://127.0.0.1:8787/v23.0`, phone ID `10001`, business account ID `20001` and bearer token `sandbox-token`. Set `SANDBOX_TOKEN` and `SANDBOX_SECRET` to override the test token and webhook signing secret. The default server binds to loopback; non-loopback use belongs only in isolated development environments.
+
+## Run a complete example
+
+From the checkout, start the engine with `npm start`, then in another terminal run:
+
+```sh
+node examples/cloud-bot.mjs
+```
+
+In a third terminal run the scenario:
+
+```sh
+node src/cli.mjs run examples/scenario.json
+```
+
+The example bot registers a loopback webhook and replies `Echo: hello`. The scenario injects `hello` and checks the response. Run `node examples/adapters.mjs` for an in-process adapter example.
+
+## JavaScript SDK
+
+```js
+import { Sandbox } from 'wa-sandbox';
+
+const sandbox = await Sandbox.start();
+try {
+  // A bot must be listening on loopback and return the verification challenge.
+  await sandbox.webhook('http://127.0.0.1:3000/webhook', 'verify-token');
+  await sandbox.run([{ send: 'hello' }, { expect: 'Echo: hello', timeout: 3000 }]);
+  console.log(await sandbox.events());
+} finally {
+  await sandbox.stop();
+}
+```
+
+Use `new Sandbox('http://127.0.0.1:8787')` to connect to an existing engine. The SDK also provides `inject`, `messages`, `setStatus`, `advance`, `failNext` and `reset`. `expectReply` checks current state immediately; `run` waits up to the scenario timeout.
+
+## Python client
+
+Start the Node engine separately before using the synchronous client:
 
 ```python
 from wa_sandbox import Sandbox
-sandbox = Sandbox()
+
+sandbox = Sandbox("http://127.0.0.1:8787")
 sandbox.send_message("hello")
-sandbox.expect_reply("Hello!")
+print(sandbox.messages())
+# If a connected bot replies:
+# sandbox.expect_reply("Echo: hello", timeout=3)
 ```
 
-CLI: `wa-sandbox serve --port 8787 --db state.sqlite`, `wa-sandbox run scenario.json --url http://127.0.0.1:8787`, `wa-sandbox reset`.
+The Python client also supports `inject`, `events`, `set_status`, `advance`, `fail_next`, `webhook`, `reset` and `run`. Its `expect_reply` timeout is in seconds; a `run` scenario's `timeout` is in milliseconds.
 
-See [compatibility](docs/COMPATIBILITY.md), [architecture](docs/ARCHITECTURE.md) and [release review](docs/RELEASE.md). Public distribution and branding remain subject to the legal review agreed in the plan.
+## CLI, storage and Docker
 
-## Runnable examples
+`wa-sandbox serve [--port 8787] [--db state.sqlite]`, `wa-sandbox run scenario.json [--url URL]` and `wa-sandbox reset [--url URL]` operate on the local engine. Without `--db`, state is in memory. Reset clears the current synthetic session.
 
-With the sandbox started, run `node examples/cloud-bot.mjs` in a second terminal, then `node src/cli.mjs run examples/scenario.json` in a third. The web playground will show the synthetic reply. Run `node examples/adapters.mjs` for an in-process demonstration of both JavaScript adapters.
+```sh
+docker build -t wa-sandbox .
+docker run --rm -p 127.0.0.1:8787:8787 -v wa-data:/data wa-sandbox
+```
+
+The image stores SQLite data at `/data/state.sqlite`. Webhook targets are loopback-only; for a containerized engine, the bot must share its network namespace. The hosted website's demo runs in browser memory; it does not connect to a real account or bot.
+
+## Verify and troubleshoot
+
+Run `npm test` and `npm run build:site` from the checkout. The static build is written to `site/dist`. The test suite uses local TCP ports. If a port is already in use, stop the conflicting process or choose a different port. For webhook failures, confirm the bot is running, the URL is loopback, the challenge handler returns the supplied challenge, and both sides use the same signing secret. Check `/sandbox/deliveries` with the bearer token for delivery attempts.
+
+The implemented contracts are deliberately limited: there is no real messaging service, WhatsApp Web protocol, complete upstream API validation, or certified compatibility with particular third-party library versions. See [compatibility](docs/COMPATIBILITY.md), [architecture](docs/ARCHITECTURE.md) and [release review](docs/RELEASE.md). Public distribution and branding remain subject to the project's release review.
+
+Licensed under [Apache-2.0](LICENSE).

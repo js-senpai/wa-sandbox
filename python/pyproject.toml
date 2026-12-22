@@ -4,8 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wa-sandbox"
-version = "0.1.0"
+version = "0.1.1"
 description = "Python client for an independent messaging bot test environment"
+readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 
@@ -18,3 +19,4 @@ license-files = ["LICENSE"]
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["wa_sandbox*"]

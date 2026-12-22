@@ -32,7 +32,7 @@ function render(){
 async function refresh(){if(!local)return;const [next,log]=await Promise.all([api('messages'),api('events')]);if(JSON.stringify(next)!==JSON.stringify(messages)||JSON.stringify(log)!==JSON.stringify(events)){messages=next;events=log;render();}}
 function demoMessage(direction,text,status){const message={id:crypto.randomUUID(),direction,type:'text',text:{body:text},status};messages.push(message);events.push({kind:'message',value:message});render();return message;}
 async function send(text){
-  if(local){await api('inbound',{type:'text',text:{body:text}});await refresh();return;}
+  if(local){await api('inbound',{type:'text',text:{body:text}});try{await refresh();}catch{$('lab-note').textContent='Message sent, but the conversation could not be refreshed.';}return;}
   demoMessage('inbound',text,'received');
   await new Promise(resolve=>setTimeout(resolve,420));
   const reply=scenario==='order'?'Your order #1042 is being prepared.':scenario==='failure'?'The delivery attempt failed. Try again.':'Hello! How can I help you today?';
@@ -41,11 +41,11 @@ async function send(text){
 }
 $('composer').addEventListener('submit',async event=>{
   event.preventDefault();if(busy)return;busy=true;
-  const input=$('message'),text=input.value.trim();if(!text){busy=false;return;}input.value='';
-  try{await send(text);}catch(error){$('lab-note').textContent=error.message;}finally{busy=false;}
+  const input=$('message'),original=input.value,text=original.trim();if(!text){busy=false;return;}
+  try{await send(text);if(input.value===original)input.value='';}catch(error){$('lab-note').textContent=local?'Could not confirm sending. Check the conversation before retrying.':error.message;}finally{busy=false;}
 });
 document.querySelectorAll('.scenario').forEach(button=>button.addEventListener('click',()=>{scenario=button.dataset.scenario;document.querySelectorAll('.scenario').forEach(item=>item.classList.toggle('active',item===button));$('message').value={hello:'Hello',order:'Where is my order?',failure:'Send my receipt'}[scenario];$('message').focus();}));
-$('reset').addEventListener('click',async()=>{if(busy)return;if(local)await api('reset',{});messages=[];events=[];renderedMessages.clear();renderedEvents=0;render();});
+$('reset').addEventListener('click',async()=>{if(busy)return;busy=true;try{if(local)await api('reset',{});messages=[];events=[];renderedMessages.clear();renderedEvents=0;render();}catch(error){$('lab-note').textContent=error.message;}finally{busy=false;}});
 async function updateStatus(status){
   const message=messages.findLast(m=>m.direction==='outbound'&&m.status!=='failed'&&m.status!=='read'&&m.status!==status);
   if(!message)return;
@@ -55,11 +55,11 @@ async function updateStatus(status){
 $('deliver').addEventListener('click',()=>updateStatus('delivered').catch(error=>$('lab-note').textContent=error.message));
 $('read').addEventListener('click',()=>updateStatus('read').catch(error=>$('lab-note').textContent=error.message));
 $('adapter').addEventListener('change',render);
-const code={node:"npm install wa-sandbox\n\nimport { Sandbox } from 'wa-sandbox';\nconst sandbox = await Sandbox.start();\nawait sandbox.sendMessage('Hello');\nawait sandbox.stop();",python:"pip install wa-sandbox\n# Connect to a running sandbox server\nfrom wa_sandbox import Sandbox\nsandbox = Sandbox()\nsandbox.send_message('Hello')",docker:"docker build -t wa-sandbox .\ndocker run --rm -p 127.0.0.1:8787:8787 wa-sandbox"};
+const code={node:"# From a source checkout\nnpm pack\nnpm install ./wa-sandbox-0.1.1.tgz\n\nimport { Sandbox } from 'wa-sandbox';\nconst sandbox = await Sandbox.start();\nawait sandbox.sendMessage('Hello');\nawait sandbox.stop();",python:"python -m pip install ./python\n# Connect to a running Node server\nfrom wa_sandbox import Sandbox\nsandbox = Sandbox()\nsandbox.send_message('Hello')",docker:"docker build -t wa-sandbox .\ndocker run --rm -p 127.0.0.1:8787:8787 wa-sandbox"};
 $('code').textContent=code.node;
 document.querySelectorAll('[data-code]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-code]').forEach(item=>item.classList.toggle('active',item===button));$('code').textContent=code[button.dataset.code];}));
 $('copy').addEventListener('click',async()=>{await navigator.clipboard.writeText($('code').textContent);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1200);});
-try{const response=await fetch('/health');if(response.ok&&(await response.json()).ok){await api('messages');local=true;$('mode').textContent='Local engine';$('lab-note').textContent='Connected to the local engine. Configure your bot to receive webhooks and send API replies.';await refresh();setInterval(()=>refresh().catch(()=>{}),700);}}catch{}
+try{const response=await fetch('/health');if(response.ok&&(await response.json()).ok){await api('messages');local=true;$('mode').textContent='Local engine';$('lab-note').textContent='Connected to the local engine. Presets fill in message text; your connected bot determines the reply.';await refresh();setInterval(()=>refresh().catch(()=>{}),700);}}catch{}
 
 $('close-detail').addEventListener('click',()=>$('event-detail').close());
 const orb=document.querySelector('.orb');
