@@ -1,6 +1,6 @@
 {
   "name": "wa-sandbox",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Independent local testing environment for messaging bots, with limited WhatsApp Cloud API and client adapter fixtures",
   "type": "module",
   "license": "Apache-2.0",
@@ -21,6 +21,10 @@
     "site/docs.html",
     "site/styles.css",
     "site/app.mjs",
+    "site/landing.css",
+    "site/landing.mjs",
+    "site/story.css",
+    "site/studio.css",
     "site/build.mjs",
     "README.md",
     "LICENSE",

@@ -61,7 +61,7 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
         res.writeHead(200, {'content-type':'text/html; charset=utf-8'});
         return res.end(await readFile(new URL(path==='/'?'../site/index.html':'../site/docs.html', import.meta.url)));
       }
-      if (method === 'GET' && ['/styles.css','/app.mjs'].includes(path)) {
+      if (method === 'GET' && ['/styles.css','/app.mjs','/landing.css','/landing.mjs','/story.css','/studio.css'].includes(path)) {
         res.writeHead(200, {'content-type':path.endsWith('.css')?'text/css':'text/javascript'});
         return res.end(await readFile(new URL('../site'+path, import.meta.url)));
       }

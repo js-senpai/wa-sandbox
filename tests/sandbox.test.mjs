@@ -6,6 +6,15 @@ import { Sandbox, Engine, PHONE_ID, USER } from '../src/index.mjs';
 import { makeWASocket } from '../src/baileys.mjs';
 import { Client } from '../src/webjs.mjs';
 const auth={authorization:'Bearer sandbox-token','content-type':'application/json'};
+test('event listeners and callers cannot mutate event history', () => {
+  const engine = new Engine({now: 1000});
+  try {
+    engine.on('event', event => { event.value.text.body = 'changed by listener'; });
+    const event = engine.emitEvent('message', {text: {body: 'original'}});
+    event.value.text.body = 'changed by caller';
+    assert.equal(engine.state.events[0].value.text.body, 'original');
+  } finally { engine.close(); }
+});
 test('Cloud API, webhook signature, retry, response, status and failure',async t=>{
   const sandbox=await Sandbox.start({now:1000});t.after(()=>sandbox.stop());
   let attempts=0;
