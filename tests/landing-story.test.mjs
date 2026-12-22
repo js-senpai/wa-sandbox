@@ -7,7 +7,7 @@ import { Sandbox } from '../src/index.mjs';
 test('local server serves the landing assets without authentication', async t => {
   const sandbox = await Sandbox.start();
   t.after(() => sandbox.stop());
-  for (const [path, contentType] of [['/landing.css', 'text/css'], ['/landing.mjs', 'text/javascript']]) {
+  for (const [path, contentType] of [['/landing.css', 'text/css'], ['/landing.mjs', 'text/javascript'], ['/story.css', 'text/css'], ['/studio.css', 'text/css']]) {
     const response = await fetch(sandbox.url + path);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), new RegExp(contentType));

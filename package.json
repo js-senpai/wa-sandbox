@@ -23,6 +23,8 @@
     "site/app.mjs",
     "site/landing.css",
     "site/landing.mjs",
+    "site/story.css",
+    "site/studio.css",
     "site/build.mjs",
     "README.md",
     "LICENSE",
