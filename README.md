@@ -14,7 +14,7 @@ From a source checkout, build and install local packages:
 
 ```sh
 npm pack
-npm install ./wa-sandbox-0.1.1.tgz
+npm install ./wa-sandbox-0.1.2.tgz
 python -m pip install ./python
 ```
 

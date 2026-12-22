@@ -55,7 +55,7 @@ async function updateStatus(status){
 $('deliver').addEventListener('click',()=>updateStatus('delivered').catch(error=>$('lab-note').textContent=error.message));
 $('read').addEventListener('click',()=>updateStatus('read').catch(error=>$('lab-note').textContent=error.message));
 $('adapter').addEventListener('change',render);
-const code={node:"# From a source checkout\nnpm pack\nnpm install ./wa-sandbox-0.1.1.tgz\n\nimport { Sandbox } from 'wa-sandbox';\nconst sandbox = await Sandbox.start();\nawait sandbox.sendMessage('Hello');\nawait sandbox.stop();",python:"python -m pip install ./python\n# Connect to a running Node server\nfrom wa_sandbox import Sandbox\nsandbox = Sandbox()\nsandbox.send_message('Hello')",docker:"docker build -t wa-sandbox .\ndocker run --rm -p 127.0.0.1:8787:8787 wa-sandbox"};
+const code={node:"# From a source checkout\nnpm pack\nnpm install ./wa-sandbox-0.1.2.tgz\n\nimport { Sandbox } from 'wa-sandbox';\nconst sandbox = await Sandbox.start();\nawait sandbox.sendMessage('Hello');\nawait sandbox.stop();",python:"python -m pip install ./python\n# Connect to a running Node server\nfrom wa_sandbox import Sandbox\nsandbox = Sandbox()\nsandbox.send_message('Hello')",docker:"docker build -t wa-sandbox .\ndocker run --rm -p 127.0.0.1:8787:8787 wa-sandbox"};
 $('code').textContent=code.node;
 document.querySelectorAll('[data-code]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-code]').forEach(item=>item.classList.toggle('active',item===button));$('code').textContent=code[button.dataset.code];}));
 $('copy').addEventListener('click',async()=>{await navigator.clipboard.writeText($('code').textContent);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1200);});
