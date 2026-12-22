@@ -62,7 +62,7 @@ try {
 }
 ```
 
-Use `new Sandbox('http://127.0.0.1:8787')` to connect to an existing engine. The SDK also provides `inject`, `messages`, `setStatus`, `advance`, `failNext` and `reset`. `expectReply` checks current state immediately; `run` waits up to the scenario timeout.
+Use `new Sandbox('http://127.0.0.1:8787')` to connect to an existing engine. The SDK also provides `inject`, `messages`, `events`, `deliveries`, `setStatus`, `advance`, `failNext`, `cancelFailure` and `reset`. `expectReply` checks current state immediately; pass `{ since: priorIds }` to exclude message IDs already seen. `run` records existing IDs before each send, then waits up to the scenario timeout for a new reply.
 
 ## Python client
 
@@ -78,7 +78,7 @@ print(sandbox.messages())
 # sandbox.expect_reply("Echo: hello", timeout=3)
 ```
 
-The Python client also supports `inject`, `events`, `set_status`, `advance`, `fail_next`, `webhook`, `reset` and `run`. Its `expect_reply` timeout is in seconds; a `run` scenario's `timeout` is in milliseconds.
+The Python client also supports `inject`, `events`, `deliveries`, `set_status`, `advance`, `fail_next`, `cancel_failure`, `webhook`, `reset` and `run`. Pass prior message IDs as `since` to `expect_reply` to exclude historical replies; `run` does this automatically before each send. Its `expect_reply` timeout is in seconds; a `run` scenario's `timeout` is in milliseconds.
 
 ## CLI, storage and Docker
 

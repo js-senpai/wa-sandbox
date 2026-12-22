@@ -42,6 +42,7 @@ export class Engine extends EventEmitter {
   }
   message(direction, payload) {
     if (!payload || typeof payload !== 'object') throw new ApiError('Message body required');
+    if (payload.type === undefined && payload.text === undefined && TYPES.some(type => type !== 'text' && payload[type] !== undefined)) throw new ApiError('Message type required for non-text content');
     const { type = 'text' } = payload;
     if (!TYPES.includes(type)) throw new ApiError('Unsupported message type');
     if (type === 'text' && (typeof payload.text?.body !== 'string' || !payload.text.body.trim())) throw new ApiError('Text body required');
@@ -60,13 +61,14 @@ export class Engine extends EventEmitter {
     if (direction === 'outbound') this.emitEvent('status', { id: message.id, recipient_id: peer, status: 'sent', timestamp: message.timestamp });
     return message;
   }
-  status(id, status) {
+  status(id, status, errors) {
     const message = this.state.messages.find(item => item.id === id && item.direction === 'outbound');
     if (!message) throw new ApiError('Message not found', 404);
+    if (errors !== undefined && (status !== 'failed' || !Array.isArray(errors) || !errors.length || errors.some(error => !error || typeof error !== 'object' || Array.isArray(error)))) throw new ApiError('Errors must be a non-empty array of objects for failed status');
     const progression = ['sent','delivered','read'];
     if (![...progression,'failed'].includes(status) || message.status === 'failed' || message.status === 'read' || (status !== 'failed' && progression.indexOf(status) <= progression.indexOf(message.status))) throw new ApiError('Invalid status transition');
     message.status = status;
-    return this.emitEvent('status', { id, recipient_id: message.peer, status, timestamp: String(Math.floor(this.state.now / 1000)), ...(status === 'failed' ? { errors: [{code: 131000, title: 'Simulated failure'}] } : {}) });
+    return this.emitEvent('status', { id, recipient_id: message.peer, status, timestamp: String(Math.floor(this.state.now / 1000)), ...(status === 'failed' ? { errors: errors ?? [{code: 131000, title: 'Simulated failure'}] } : {}) });
   }
   reset() {
     this.state = { now: this.state.now, messages: [], events: [], templates: [], media: {}, sequence: 0, failure: null };
