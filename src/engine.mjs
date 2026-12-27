@@ -7,6 +7,34 @@ export const ACCOUNT_ID = '20001';
 export const USER = '15550100100';
 export const TYPES = ['text','image','video','audio','document','sticker','location','contacts','interactive','template','reaction','button'];
 
+// structuredClone preserves platform objects but turns Node Buffers into Uint8Arrays.
+// Restore Buffer values without altering the rest of the structured clone contract.
+function cloneMessage(value) {
+  const copy = structuredClone(value);
+  const seen = new WeakMap();
+  const restore = (source, target) => {
+    if (source === null || typeof source !== 'object') return target;
+    if (seen.has(source)) return seen.get(source);
+    if (target === null || typeof target !== 'object') return target;
+    if (Buffer.isBuffer(source)) {
+      if (!(target instanceof Uint8Array) || source.length !== target.length || !source.equals(target)) return target;
+      const buffer = Buffer.from(target.buffer, target.byteOffset, target.byteLength);
+      seen.set(source, buffer);
+      return buffer;
+    }
+    seen.set(source, target);
+    // Leave collection clones untouched: getters can mutate the source during cloning.
+    if (Array.isArray(target) || Object.getPrototypeOf(target) === Object.prototype || Object.getPrototypeOf(target) === null) {
+      for (const key of Object.keys(target)) {
+        const descriptor = Object.getOwnPropertyDescriptor(source,key);
+        if (descriptor && 'value' in descriptor) target[key] = restore(descriptor.value,target[key]);
+      }
+    }
+    return target;
+  };
+  return restore(value, copy);
+}
+
 export class ApiError extends Error {
   constructor(message, status = 400, code = 100) {
     super(message);
@@ -36,9 +64,9 @@ export class Engine extends EventEmitter {
     this.dispatching = false;
   }
   save(events = [], {clearOutbox = false} = {}) {
-    const next = JSON.stringify(this.state);
     let inTransaction = false;
     try {
+      const next = JSON.stringify(this.state);
       this.db.exec('BEGIN IMMEDIATE');
       inTransaction = true;
       const persisted = this.db.prepare('SELECT value FROM state WHERE key=?').get('session')?.value ?? null;
@@ -114,7 +142,7 @@ export class Engine extends EventEmitter {
       this.emitEvent('failure', failure);
       throw new ApiError(failure.message ?? 'Simulated failure', failure.status ?? 429, failure.code ?? 130429);
     }
-    const message = { ...structuredClone(payload), id: 'wamid.sandbox.' + randomUUID(), type, direction, peer, timestamp: String(Math.floor(this.state.now / 1000)), status: direction === 'outbound' ? 'sent' : 'received' };
+    const message = { ...cloneMessage(payload), id: 'wamid.sandbox.' + randomUUID(), type, direction, peer, timestamp: String(Math.floor(this.state.now / 1000)), status: direction === 'outbound' ? 'sent' : 'received' };
     this.state.messages.push(message);
     const values = [['message', message]];
     if (direction === 'outbound') values.push(['status', { id: message.id, recipient_id: peer, status: 'sent', timestamp: message.timestamp }]);
@@ -122,7 +150,7 @@ export class Engine extends EventEmitter {
     this.state.events.push(...events);
     this.save(events);
     this.dispatchEvents(events);
-    return structuredClone(message);
+    return cloneMessage(message);
   }
   status(id, status, errors) {
     const message = this.state.messages.find(item => item.id === id && item.direction === 'outbound');

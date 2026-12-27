@@ -111,3 +111,76 @@ test('message payloads and returned objects cannot mutate stored session state',
     assert.equal(restored.state.events[0].value.text.body,'original');
   } finally { restored.close(); }
 });
+
+test('non-JSON in-process payload rolls back completely and permits subsequent messages', () => {
+  const engine = new Engine({now:1000});
+  try {
+    assert.throws(() => engine.message('inbound',{text:{body:'invalid'}, extra:1n}), TypeError);
+    assert.equal(engine.state.messages.length,0);
+    assert.equal(engine.state.events.length,0);
+    assert.equal(engine.state.sequence,0);
+    assert.equal(engine.message('inbound', text('valid')).text.body,'valid');
+  } finally {engine.close();}
+});
+
+test('binary buffers keep their public type without mutating the saved message', async () => {
+  const {makeWASocket} = await import('../src/baileys.mjs');
+  const engine = new Engine();
+  const socket = makeWASocket({engine});
+  const data = Buffer.from('abc');
+  try {
+    const result=await socket.sendMessage('15550100100@s.whatsapp.net',{image:data});
+    assert.equal(Buffer.isBuffer(result.message.imageMessage),true);
+    data[0]=0x7a;
+    assert.equal(result.message.imageMessage.toString(),'abc');
+    assert.equal(engine.state.messages[0].image.toString(),'abc');
+  } finally {socket.end();engine.close();}
+});
+
+test('message cloning preserves Blob payloads and nested Buffer values', () => {
+  const engine = new Engine();
+  try {
+    const blob=new Blob(['image'],{type:'image/png'});
+    const payload={type:'image',image:{blob,data:Buffer.from('abc')}};
+    const message=engine.message('inbound',payload);
+    assert.equal(message.image.blob instanceof Blob,true);
+    assert.equal(message.image.blob.size,5);
+    assert.equal(Buffer.isBuffer(message.image.data),true);
+    assert.equal(message.image.data.toString(),'abc');
+  } finally {engine.close();}
+});
+
+test('message cloning does not invoke payload getters more than structuredClone', () => {
+  const engine = new Engine();
+  let calls=0;
+  try {
+    const payload={text:{body:'hello'}, get optional(){ calls++; return 'value'; }};
+    const result=engine.message('inbound',payload);
+    assert.equal(result.optional,'value');
+    assert.equal(calls,1);
+  } finally {engine.close();}
+});
+
+test('a getter mutating a source Map does not corrupt the completed structured clone', () => {
+  const engine=new Engine();
+  try {
+    const map=new Map([['key',Buffer.from('abc')]]);
+    const image={map, get trigger(){map.clear();return 'ok';}};
+    const result=engine.message('inbound',{type:'image',image});
+    assert.equal(result.image.map.size,1);
+    assert.equal(Buffer.from(result.image.map.get('key')).toString(),'abc');
+  } finally {engine.close();}
+});
+
+test('cloning keeps captured bytes when later getters mutate source and preserves view sharing', () => {
+  const engine=new Engine();
+  try {
+    const data=Buffer.from('abc');
+    const image={nested:{data}, view:new Uint8Array(data.buffer,data.byteOffset,data.length), get trigger(){data[0]=0x7a;return true;}};
+    const result=engine.message('inbound',{type:'image',image});
+    assert.equal(Buffer.from(result.image.nested.data).toString(),'abc');
+    assert.equal(Buffer.from(result.image.view).toString(),'abc');
+    result.image.nested.data[0]=0x71;
+    assert.equal(result.image.view[0],0x71);
+  } finally {engine.close();}
+});

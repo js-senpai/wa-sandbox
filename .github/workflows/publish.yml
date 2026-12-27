@@ -60,7 +60,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install build twine
+      - run: python -m pip install build twine wheel "setuptools>=61"
+      - name: Test repeated wheel and source builds
+        run: python tests/test_python_packaging.py -v
       - run: python -m build --outdir dist python
       - name: Verify wheel contents
         run: python -c 'import glob, zipfile; z=zipfile.ZipFile(glob.glob("dist/*.whl")[0]); assert all(not n.startswith(("build/", "tests/")) for n in z.namelist()), z.namelist()'
