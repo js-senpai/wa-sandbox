@@ -10,10 +10,9 @@ WA Sandbox is an independent local test environment for messaging bots. It provi
 
 The engine and JavaScript SDK require Node.js **22.13 or newer**. The Python client requires **Python 3.10 or newer** and a running Node engine. Node's SQLite module may emit an experimental warning.
 
-From a source checkout, build and install local packages:
+From a source checkout, install the Python client if needed:
 
 ```sh
-npm install .
 python -m pip install ./python
 ```
 
@@ -23,8 +22,8 @@ These commands describe local development artifacts; registry availability and p
 
 ```sh
 npm start
-# Or after installing the npm package:
-wa-sandbox serve --port 8787 --db state.sqlite
+# Or from a separate project after npm install wa-sandbox:
+npx wa-sandbox serve --port 8787 --db state.sqlite
 ```
 
 Open `http://127.0.0.1:8787` for the local playground. The default API base is `http://127.0.0.1:8787/v23.0`, phone ID `10001`, business account ID `20001` and bearer token `sandbox-token`. Set `SANDBOX_TOKEN` and `SANDBOX_SECRET` to override the test token and webhook signing secret. The default server binds to loopback; non-loopback use belongs only in isolated development environments.

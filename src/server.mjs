@@ -86,7 +86,14 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
   };
   const scheduleDelivery = () => { delivery = delivery.catch(() => {}).then(drain); delivery.catch(() => {}); };
   engine.on('event', scheduleDelivery);
+  const activeRequests = new Set();
   const server = createServer(async (req,res) => {
+    let finishRequest, handlerDone = false, responseDone = false;
+    const done = new Promise(resolve => { finishRequest = resolve; });
+    const finishIfComplete = () => { if (handlerDone && responseDone && activeRequests.delete(done)) finishRequest(); };
+    activeRequests.add(done);
+    res.once('finish', () => { responseDone = true; finishIfComplete(); });
+    res.once('close', () => { responseDone = true; finishIfComplete(); });
     try {
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
@@ -183,12 +190,35 @@ export async function startServer({ port = 0, host = '127.0.0.1', database, toke
     } catch (error) {
       if (!res.headersSent) json(res,error.status ?? 500,{error:{message:error.message,type:'OAuthException',code:error.code ?? 1}});
       else res.end();
-    }
+    } finally { handlerDone = true; finishIfComplete(); }
   });
+  const sockets = new Set();
+  server.on('connection', socket => { sockets.add(socket); socket.once('close', () => sockets.delete(socket)); });
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,host,resolve);});
   scheduleDelivery();
   const clientHost = host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
   const urlHost = clientHost.includes(':') && !clientHost.startsWith('[') ? '['+clientHost+']' : clientHost;
-  return { engine, url:'http://'+urlHost+':'+server.address().port,
-    close:async()=>{let failure;try{await delivery;}catch(error){failure=error;}await new Promise(resolve=>server.close(resolve));engine.close();if(failure)throw failure;} };
+  let closing;
+  const close = () => {
+    if (closing) return closing;
+    closing = (async () => {
+      let failure;
+      while (true) {
+        await Promise.all(activeRequests);
+        const observed = delivery;
+        try { await observed; } catch (error) { failure ??= error; }
+        if (activeRequests.size === 0 && delivery === observed) break;
+      }
+      // No parsed request or webhook is active. Close idle sockets (including
+      // incomplete headers) before stopping the listener, so they cannot be
+      // acknowledged after the final drain. Clients can retry on a new server.
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve,reject)=>server.close(error=>error ? reject(error) : resolve()));
+      try { await delivery; } catch (error) { failure ??= error; }
+      engine.close();
+      if (failure) throw failure;
+    })();
+    return closing;
+  };
+  return { engine, url:'http://'+urlHost+':'+server.address().port, close };
 }
