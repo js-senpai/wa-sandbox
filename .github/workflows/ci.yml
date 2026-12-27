@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        node: ['22.13.0', '22', '24']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +27,23 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
       - run: npm run build:site
+
+  python:
+    name: Python ${{ matrix.python }} live SDK
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: PYTHONPATH=python python -m unittest discover -s python/tests -v
 
   packaging:
     name: npm and Python packages
@@ -48,6 +65,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/npm-smoke" "$RUNNER_TEMP"/wa-sandbox-*.tgz
           python -m pip install build
           python -m build --wheel --outdir "$RUNNER_TEMP/wheels" python
+          python -c 'import glob, os, zipfile; p=glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "wheels", "*.whl"))[0]; z=zipfile.ZipFile(p); assert all(not n.startswith(("build/", "tests/")) for n in z.namelist()), z.namelist()'
           python -m pip install "$RUNNER_TEMP"/wheels/*.whl
       - name: Verify installed SDK and CLI
         run: |

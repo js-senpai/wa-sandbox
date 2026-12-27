@@ -51,7 +51,9 @@ test('scenario expects a reply newer than its send, including a fast reply', asy
   await outbound();
   await assert.rejects(sandbox.run([{send:'no bot'}, {expect:'reply',timeout:50}]), /Expected reply/);
   const receiver = createServer(async (req, res) => {
-    await outbound();
+    const chunks=[]; for await (const chunk of req) chunks.push(chunk);
+    const value=JSON.parse(Buffer.concat(chunks)).entry[0].changes[0].value;
+    if(value.messages) await outbound();
     res.end('ok');
   });
   await new Promise(resolve => receiver.listen(0, '127.0.0.1', resolve));

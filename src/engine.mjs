@@ -20,12 +20,55 @@ export class Engine extends EventEmitter {
     super();
     this.db = new DatabaseSync(database);
     this.db.exec('CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-    this.state = JSON.parse(this.db.prepare('SELECT value FROM state WHERE key=?').get('session')?.value ?? 'null') ?? {
+    this.db.exec('CREATE TABLE IF NOT EXISTS state_revision (key TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS webhook_outbox (position INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, sequence INTEGER NOT NULL, payload TEXT NOT NULL, target TEXT, fallback_target TEXT, attempts INTEGER NOT NULL DEFAULT 0)');
+    this.db.exec('CREATE TABLE IF NOT EXISTS webhook_deliveries (position INTEGER PRIMARY KEY AUTOINCREMENT, record TEXT NOT NULL)');
+    this.db.prepare('INSERT OR IGNORE INTO state_revision VALUES (?, ?)').run('session', 0);
+    const persisted = this.db.prepare('SELECT value FROM state WHERE key=?').get('session')?.value ?? null;
+    this.revision = this.db.prepare('SELECT revision FROM state_revision WHERE key=?').get('session').revision;
+    this.persisted = persisted;
+    this.state = JSON.parse(persisted ?? 'null') ?? {
       now, messages: [], events: [], templates: [], media: {}, failure: null, sequence: 0,
     };
+    this.initialState = JSON.stringify(this.state);
+    this.outboxForEvents = null;
+    this.pendingEvents = [];
+    this.dispatching = false;
   }
-  save() {
-    this.db.prepare('INSERT OR REPLACE INTO state VALUES (?, ?)').run('session', JSON.stringify(this.state));
+  save(events = [], {clearOutbox = false} = {}) {
+    const next = JSON.stringify(this.state);
+    let inTransaction = false;
+    try {
+      this.db.exec('BEGIN IMMEDIATE');
+      inTransaction = true;
+      const persisted = this.db.prepare('SELECT value FROM state WHERE key=?').get('session')?.value ?? null;
+      const revision = this.db.prepare('SELECT revision FROM state_revision WHERE key=?').get('session').revision;
+      if (revision !== this.revision || persisted !== this.persisted) {
+        this.db.exec('ROLLBACK');
+        inTransaction = false;
+        this.persisted = persisted;
+        this.revision = revision;
+        this.state = JSON.parse(persisted ?? this.initialState);
+        throw new ApiError('Sandbox state changed in another engine; retry the operation', 409, 409);
+      }
+      if (clearOutbox) {
+        this.db.exec('DELETE FROM webhook_outbox');
+        this.db.exec('DELETE FROM webhook_deliveries');
+      }
+      const outbox = this.outboxForEvents?.(events) ?? [];
+      const insertWebhook = this.db.prepare('INSERT INTO webhook_outbox (id, sequence, payload, fallback_target) VALUES (?, ?, ?, ?)');
+      for (const item of outbox) insertWebhook.run(item.id, item.sequence, item.payload, item.fallbackTarget);
+      this.db.prepare('INSERT OR REPLACE INTO state VALUES (?, ?)').run('session', next);
+      this.db.prepare('UPDATE state_revision SET revision=revision+1 WHERE key=?').run('session');
+      this.db.exec('COMMIT');
+      inTransaction = false;
+      this.persisted = next;
+      this.revision++;
+    } catch (error) {
+      if (inTransaction) this.db.exec('ROLLBACK');
+      if (!(error instanceof ApiError && error.status === 409)) this.state = JSON.parse(this.persisted ?? this.initialState);
+      throw error;
+    }
   }
   advance(ms) {
     if (!Number.isSafeInteger(ms) || ms < 0) throw new ApiError('Invalid time interval');
@@ -36,9 +79,25 @@ export class Engine extends EventEmitter {
   emitEvent(kind, value) {
     const event = { sequence: ++this.state.sequence, time: this.state.now, kind, value: structuredClone(value) };
     this.state.events.push(event);
-    this.save();
-    this.emit('event', structuredClone(event));
+    this.save([event]);
+    this.dispatchEvents([event]);
     return structuredClone(event);
+  }
+  dispatchEvents(events) {
+    this.pendingEvents.push(...events);
+    if (this.dispatching) return;
+    this.dispatching = true;
+    let firstError;
+    try {
+      while (this.pendingEvents.length) {
+        const event = this.pendingEvents.shift();
+        for (const listener of this.rawListeners('event')) {
+          try { listener.call(this, structuredClone(event)); }
+          catch (error) { firstError ??= error; }
+        }
+      }
+    } finally { this.dispatching = false; }
+    if (firstError) throw firstError;
   }
   message(direction, payload) {
     if (!payload || typeof payload !== 'object') throw new ApiError('Message body required');
@@ -55,11 +114,15 @@ export class Engine extends EventEmitter {
       this.emitEvent('failure', failure);
       throw new ApiError(failure.message ?? 'Simulated failure', failure.status ?? 429, failure.code ?? 130429);
     }
-    const message = { ...payload, id: 'wamid.sandbox.' + randomUUID(), type, direction, peer, timestamp: String(Math.floor(this.state.now / 1000)), status: direction === 'outbound' ? 'sent' : 'received' };
+    const message = { ...structuredClone(payload), id: 'wamid.sandbox.' + randomUUID(), type, direction, peer, timestamp: String(Math.floor(this.state.now / 1000)), status: direction === 'outbound' ? 'sent' : 'received' };
     this.state.messages.push(message);
-    this.emitEvent('message', message);
-    if (direction === 'outbound') this.emitEvent('status', { id: message.id, recipient_id: peer, status: 'sent', timestamp: message.timestamp });
-    return message;
+    const values = [['message', message]];
+    if (direction === 'outbound') values.push(['status', { id: message.id, recipient_id: peer, status: 'sent', timestamp: message.timestamp }]);
+    const events = values.map(([kind, value]) => ({ sequence: ++this.state.sequence, time: this.state.now, kind, value: structuredClone(value) }));
+    this.state.events.push(...events);
+    this.save(events);
+    this.dispatchEvents(events);
+    return structuredClone(message);
   }
   status(id, status, errors) {
     const message = this.state.messages.find(item => item.id === id && item.direction === 'outbound');
@@ -72,7 +135,7 @@ export class Engine extends EventEmitter {
   }
   reset() {
     this.state = { now: this.state.now, messages: [], events: [], templates: [], media: {}, sequence: 0, failure: null };
-    this.save();
+    this.save([], {clearOutbox:true});
   }
   close() { this.db.close(); }
 }

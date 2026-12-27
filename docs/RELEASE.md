@@ -24,3 +24,7 @@ The working name WA Sandbox is provisional. The project implements public-facing
 - [ ] Review dependency and package contents.
 - [ ] Publish approved npm/PyPI release and Docker artifact.
 - [ ] Deploy approved public site to Cloudflare Pages using site/dist.
+
+## Local test-tool readiness
+
+The published 0.1.3 baseline passed its GitHub release workflow. Verify the CI and registry status for each newer release; do not infer a published version from this checklist. The testing contract and outstanding reliability limits are recorded in [TESTING-READINESS.md](TESTING-READINESS.md). CI configuration for additional runtime versions is not evidence of passing jobs until those jobs run.
