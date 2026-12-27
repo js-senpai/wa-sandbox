@@ -13,8 +13,7 @@ The engine and JavaScript SDK require Node.js **22.13 or newer**. The Python cli
 From a source checkout, build and install local packages:
 
 ```sh
-npm pack
-npm install ./wa-sandbox-0.1.2.tgz
+npm install .
 python -m pip install ./python
 ```
 
@@ -62,7 +61,7 @@ try {
 }
 ```
 
-Use `new Sandbox('http://127.0.0.1:8787')` to connect to an existing engine. The SDK also provides `inject`, `messages`, `events`, `deliveries`, `setStatus`, `advance`, `failNext`, `cancelFailure` and `reset`. `expectReply` checks current state immediately; pass `{ since: priorIds }` to exclude message IDs already seen. `run` records existing IDs before each send, then waits up to the scenario timeout for a new reply.
+Use `new Sandbox('http://127.0.0.1:8787')` to connect to an existing engine. The SDK also provides `inject`, `messages`, `events`, `deliveries`, `outbox`, `retryDelivery`, `setStatus`, `advance`, `failNext`, `cancelFailure` and `reset`. `expectReply` checks current state immediately; pass `{ since: priorIds }` to exclude message IDs already seen. `run` records existing IDs before each send, then waits for new replies to the same contact. Each `expect` after a send consumes a distinct reply; a reply sent to a different contact cannot satisfy it. The matcher does not prove which inbound message caused a reply when the same contact has concurrent activity.
 
 ## Python client
 
@@ -78,11 +77,11 @@ print(sandbox.messages())
 # sandbox.expect_reply("Echo: hello", timeout=3)
 ```
 
-The Python client also supports `inject`, `events`, `deliveries`, `set_status`, `advance`, `fail_next`, `cancel_failure`, `webhook`, `reset` and `run`. Pass prior message IDs as `since` to `expect_reply` to exclude historical replies; `run` does this automatically before each send. Its `expect_reply` timeout is in seconds; a `run` scenario's `timeout` is in milliseconds.
+The Python client also supports `inject`, `events`, `deliveries`, `outbox`, `retry_delivery`, `set_status`, `advance`, `fail_next`, `cancel_failure`, `webhook`, `reset` and `run`. Pass prior message IDs as `since` and optionally a `peer` to `expect_reply` to filter replies; `run` automatically excludes prior IDs, matches the last sender, and consumes a distinct reply per expectation. A reply is not correlated to an inbound message ID. Its `expect_reply` timeout is in seconds; a `run` scenario's `timeout` is in milliseconds.
 
 ## CLI, storage and Docker
 
-`wa-sandbox serve [--port 8787] [--db state.sqlite]`, `wa-sandbox run scenario.json [--url URL]` and `wa-sandbox reset [--url URL]` operate on the local engine. Without `--db`, state is in memory. Reset clears the current synthetic session.
+`wa-sandbox serve [--port 8787] [--db state.sqlite]`, `wa-sandbox run scenario.json [--url URL]` and `wa-sandbox reset [--url URL]` operate on the local engine. Without `--db`, state is in memory. Reset clears the current synthetic session. Use a separate SQLite file per parallel sandbox; concurrent writers to one file are rejected with a conflict rather than silently overwriting state.
 
 ```sh
 docker build -t wa-sandbox .

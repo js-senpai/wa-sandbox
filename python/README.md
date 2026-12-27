@@ -25,7 +25,7 @@ print(sandbox.messages())
 
 `send_message` injects a synthetic inbound message. It does not produce an automatic bot reply. Configure a loopback webhook with `sandbox.webhook(url, verify_token)` and run your own bot to generate replies. The default token is a test credential; use synthetic data only.
 
-Other methods include `inject`, `events`, `deliveries`, `set_status`, `advance`, `fail_next`, `cancel_failure`, `reset` and `run`. Pass prior message IDs as `since` to `expect_reply` to exclude historical replies; `run` does this automatically before each send. `expect_reply` accepts a timeout in seconds. In `run`, the scenario step timeout is in milliseconds. `reset` clears the current synthetic session.
+Other methods include `inject`, `events`, `deliveries`, `outbox`, `retry_delivery`, `set_status`, `advance`, `fail_next`, `cancel_failure`, `reset` and `run`. Pass prior message IDs as `since` and optionally a `peer` to `expect_reply` to filter replies; `run` automatically excludes prior IDs, matches the last sender, and consumes a distinct reply per expectation. Matching does not correlate replies to inbound message IDs. `expect_reply` accepts a timeout in seconds. In `run`, the scenario step timeout is in milliseconds. `reset` clears the current synthetic session.
 
 ```python
 sandbox.run([{"send": "hello"}, {"expect": "Echo: hello", "timeout": 3000}])

@@ -7,12 +7,13 @@ function encode(m) {
 }
 export function makeWASocket({ engine = new Engine() } = {}) {
   const ev=new EventEmitter();
+  let closed=false;
   const listener=event=>{
     if(event.kind==='message') ev.emit('messages.upsert',{type:'notify',messages:[encode(event.value)]});
     if(event.kind==='status') ev.emit('messages.update',[{key:{id:event.value.id,remoteJid:jid(event.value.recipient_id),fromMe:true},update:{status:{sent:2,delivered:3,read:4,failed:0}[event.value.status]}}]);
   };
   engine.on('event',listener);
-  queueMicrotask(()=>ev.emit('connection.update',{connection:'open'}));
+  queueMicrotask(()=>{if(!closed) ev.emit('connection.update',{connection:'open'});});
   return {ev,engine,
     async sendMessage(remoteJid,content) {
       const type=Object.keys(content).find(k=>['text','image','video','audio','document','location','contacts','reaction'].includes(k));
@@ -24,7 +25,7 @@ export function makeWASocket({ engine = new Engine() } = {}) {
     async sendPresenceUpdate(type,remoteJid){ev.emit('presence.update',{id:remoteJid,presences:{[remoteJid]:{lastKnownPresence:type}}});},
     async groupMetadata(id){return {id,subject:'Sandbox group',participants:[]};},
     async downloadMediaMessage(message){const value=Object.values(message.message??{})[0];return Buffer.from(value?.data??'','base64');},
-    end(){engine.off('event',listener);ev.emit('connection.update',{connection:'close'});}
+    end(){if(closed)return;closed=true;engine.off('event',listener);ev.emit('connection.update',{connection:'close'});}
   };
 }
 export default makeWASocket;

@@ -21,7 +21,10 @@ class ScenarioTests(unittest.TestCase):
         sandbox = Sandbox()
         messages = [{"id": "old", "direction": "outbound", "text": {"body": "ok"}}]
         sandbox.messages = lambda: list(messages)
-        sandbox.send_message = lambda *_: messages.append({"id": "new", "direction": "outbound", "text": {"body": "ok"}})
+        def send(*_):
+            messages.append({"id": "new", "peer": "15550100100", "direction": "outbound", "text": {"body": "ok"}})
+            return {"peer": "15550100100"}
+        sandbox.send_message = send
         sandbox.run([{"send": "hello"}, {"expect": "ok", "timeout": 0}])
         self.assertEqual(sandbox.expect_reply("ok", timeout=0, since={"old"})["id"], "new")
 
@@ -46,3 +49,50 @@ class HTTPErrorTests(unittest.TestCase):
                 Sandbox().messages()
         self.assertIn('Invalid sandbox token', str(caught.exception))
         self.assertEqual(caught.exception.read(), body)
+
+class ScenarioPeerTests(unittest.TestCase):
+    @staticmethod
+    def fixture(replies):
+        sandbox = Sandbox()
+        messages = []
+        sandbox.messages = lambda: list(messages)
+        def send(*_):
+            messages.extend({"direction": "outbound", "text": {"body": "ok"}, **reply} for reply in replies)
+            return {"peer": "15550100100"}
+        sandbox.send_message = send
+        return sandbox
+
+    def test_other_contact_cannot_satisfy_scenario_and_standalone_is_compatible(self):
+        sandbox = self.fixture([{"id": "other", "peer": "15559999999"}])
+        with self.assertRaisesRegex(AssertionError, 'Expected reply'):
+            sandbox.run([{"send": "hello"}, {"expect": "ok", "timeout": 0}])
+        self.assertEqual(sandbox.expect_reply('ok', timeout=0)['id'], 'other')
+        with self.assertRaisesRegex(AssertionError, 'Expected reply'):
+            sandbox.expect_reply('ok', timeout=0, peer='15550100100')
+
+    def test_fast_replies_and_repeated_expectations(self):
+        single = self.fixture([{"id": "one", "peer": "15550100100"}])
+        with self.assertRaisesRegex(AssertionError, 'Expected reply'):
+            single.run([{"send": "hello"}, {"expect": "ok", "timeout": 0}, {"expect": "ok", "timeout": 0}])
+        multiple = self.fixture([{"id": "one", "peer": "15550100100"}, {"id": "two", "peer": "15550100100"}])
+        multiple.run([{"send": "hello"}, {"expect": "ok", "timeout": 0}, {"expect": "ok", "timeout": 0}])
+
+    def test_run_propagates_transport_error(self):
+        sandbox = self.fixture([])
+        def fail():
+            raise ConnectionError('connection lost')
+        sandbox.messages = fail
+        with self.assertRaisesRegex(ConnectionError, 'connection lost'):
+            sandbox.run([{"expect": "ok", "timeout": 0}])
+
+class OutboxTests(unittest.TestCase):
+    def test_delivery_controls(self):
+        sandbox = Sandbox()
+        calls = []
+        sandbox.request = lambda path, data=None: calls.append((path, data))
+        sandbox.deliveries(wait=False)
+        sandbox.outbox()
+        sandbox.retry_delivery('delivery-id')
+        self.assertEqual(calls, [('/sandbox/deliveries?wait=false', None),
+                                 ('/sandbox/outbox', None),
+                                 ('/sandbox/outbox/retry', {'id': 'delivery-id'})])
